@@ -44,7 +44,7 @@ class Vocab:
             if value != unk_token and not value.isidentifier()
         ]
         pattern = "|".join(
-            [r"\s+", r"[A-Za-z_][A-Za-z0-9_]*", r"[0-9]+", *symbols, r"."]
+            [r"\s+", r"[A-Za-z_][A-Za-z0-9_]*", r"[0-9]+", *symbols, r".", "\\", r"[$&+,:;=?@#|'<>.^*()%!-]*"]
         )
         self.pre_tokenizer = Split(Regex(pattern), behavior="isolated")
 
