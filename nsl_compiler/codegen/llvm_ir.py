@@ -1,16 +1,8 @@
 from nsl_compiler import libast
+from nsl_compiler.libast import EXTENTION_ORDER
 from dataclasses import dataclass, field
 
 # from queue import LifoQueue
-
-
-EXTENTION_ORDER = {
-    "i1": 0,
-    "i8": 1,
-    "i16": 2,
-    "i32": 3,
-    "i64": 4,
-}
 
 
 @dataclass(frozen=True)

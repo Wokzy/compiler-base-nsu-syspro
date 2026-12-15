@@ -1,6 +1,5 @@
 from nsl_compiler.lexer import Token, Vocab
 
-
 STRING_ESCAPES = {"n": "\n", "t": "\t", "\\": "\\", '"': '"'}
 
 
@@ -79,7 +78,9 @@ class Lexer:
             index += 1
             if char == '"':
                 if invalid_escape:
-                    error = Token("ERROR", "Invalid escape sequence", **opening_quote.location)
+                    error = Token(
+                        "ERROR", "Invalid escape sequence", **opening_quote.location
+                    )
                     return error, index
 
                 return Token("STR", "".join(content), **opening_quote.location), index
@@ -92,7 +93,9 @@ class Lexer:
                 index += 1
 
                 if escaped_char is None:
-                    invalid_escape = True # here we continue scanning to reach end of the string
+                    invalid_escape = (
+                        True  # here we continue scanning to reach end of the string
+                    )
                     continue
 
                 char = escaped_char
@@ -101,12 +104,14 @@ class Lexer:
 
         return Token("ERROR", "Unterminated string", **opening_quote.location), index
 
-    def _postprocess(self, lines: list[str], raw_tokens: list[list[Token]]) -> list[Token]:
+    def _postprocess(
+        self, lines: list[str], raw_tokens: list[list[Token]]
+    ) -> list[Token]:
         result = []
         multiline_comment_start = None
 
         for line, tokens in zip(lines, raw_tokens):
-            string_end_column = 0 # Disallow multiline strings
+            string_end_column = 0  # Disallow multiline strings
 
             for token in tokens:
                 if token.column <= string_end_column:

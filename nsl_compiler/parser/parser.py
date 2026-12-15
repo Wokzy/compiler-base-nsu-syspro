@@ -1,7 +1,19 @@
+from dataclasses import dataclass
+
 from ..lexer import Token
 from nsl_compiler import libast
+from nsl_compiler.libast import CASTABLE_DATA_TYPES, DATA_TYPES
 
 TOP_DECLARATION_KEYWORDS = {"DEF", "EXTERN"}
+
+
+@dataclass(frozen=True)
+class FunctionMeta:
+    return_type: str
+    param_count: int
+
+    def __post_init__(self):
+        assert self.param_count >= 0
 
 
 class Parser:
@@ -11,8 +23,8 @@ class Parser:
         self.position: int = 0
         self.errors: list[str] = []
 
-        self.top_level_symbols: set[str] = set()
-        self.symbols: dict[str, str] = {}
+        self.top_level_symbols: dict[str, FunctionMeta] = {}
+        self.symbols: dict[str, libast.Param | libast.DeclarationStatement] = {}
 
         self.loop_depth: int = 0
 
@@ -36,8 +48,17 @@ class Parser:
             f"Error: line {token.line}, column {token.column}: {message}"
         )
 
-    def declared(self, token: Token) -> bool:
-        return token.value in self.top_level_symbols or token.value in self.symbols
+    def declared(self, name: Token) -> bool:
+        return name in self.top_level_symbols or name in self.symbols
+
+    def get_symbol_type(self, name) -> str:
+        if not self.declared(name):
+            return "any"
+        return (
+            self.top_level_symbols[name].return_type
+            if name in self.top_level_symbols
+            else self.symbols[name].elems[0].subtype
+        )
 
     def _finish_statement(self, force: bool = False) -> None:
         if self._peek().kind == "SEMI":
@@ -137,7 +158,7 @@ class Parser:
     def _parse_call_expression(self) -> libast.ASTNode:
         callee = self._parse_primary_expression()
 
-        if self._peek().kind == "LPAREN":
+        if not isinstance(callee, libast.Error) and self._peek().kind == "LPAREN":
             opening = self._advance()
 
             elems = [callee]
@@ -158,11 +179,56 @@ class Parser:
             if callee.value in self.symbols:
                 self._error(opening, f"cannot call variable '{callee.value}'")
 
-            callee = libast.Call(
-                elems=elems, subtype="i64", **opening.location
-            )  # NOTE: In grammar-3 we still have no types, so rely on i64 here
+            fn_name = callee.value
+            if fn_name not in self.top_level_symbols:
+                self._error(opening, f"Function {fn_name} does not exist")
+                return libast.Error(**opening.location)
+
+            callee_meta = self.top_level_symbols[fn_name]
+
+            if len(elems) - 1 != callee_meta.param_count:
+                self._error(opening, f"Function {fn_name} takes {callee_meta.param_count} positional arguments, but {len(elems) - 1} were given")
+
+            callee = libast.Call(elems=elems, subtype=callee_meta.return_type, **opening.location)
 
         return callee
+
+    def _parse_cast_expression(self, cast_token: Token) -> libast.Cast | libast.Error:
+        if (lt := self._advance("LT")).kind != "LT":
+            if lt.kind == "LPAREN":
+                self._parse_primary_expression()
+            return libast.Error(**lt.location)
+
+        if (type_ := self._advance()).value not in CASTABLE_DATA_TYPES:
+            self._error(type_, f"You cannot cast to {type_.value}")
+            return libast.Error(**lt.location)
+
+        if (gt := self._advance("GT")).kind != "GT":
+            return libast.Error(**gt.location)
+
+        if (rparen := self._advance("LPAREN")).kind != "LPAREN":
+            return libast.Error(**rparen.location)
+
+        expr = self._parse_expression()
+
+        if (rparen := self._advance("RPAREN")).kind == "RPAREN":
+            return libast.Cast(
+                subtype=CASTABLE_DATA_TYPES[type_.value],
+                elems=[expr],
+                **cast_token.location,
+            )
+
+        return libast.Error(**rparen.location)
+
+    def _parse_type(self) -> str | None:
+        if (_col := self._advance("COLON")).kind != "COLON":
+            return None
+
+        if (type_ := self._advance()).value not in DATA_TYPES:
+            self._error(type_, f"Expected data type (e.g. Int8), found {type_.value}")
+            return None
+
+        return DATA_TYPES[type_.value]
 
     def _parse_primary_expression(self) -> libast.ASTNode:
         next_token = self._peek()
@@ -180,12 +246,18 @@ class Parser:
         match token.kind:
             case "INT":
                 return libast.IntLiteral(value=int(token.value), **token.location)
+            case "STR":
+                return libast.StringLiteral(value=token.value, **token.location)
             case "TRUE" | "FALSE":
                 return libast.BoolLiteral(value=token.kind == "TRUE", **token.location)
             case "IDENT":
-                if not self.declared(token):
+                if not self.declared(token.value):
                     self._error(token, f"undeclared variable '{token.value}'")
-                return libast.Ident(value=token.value, **token.location)
+                return libast.Ident(
+                    value=token.value,
+                    subtype=self.get_symbol_type(token.value),
+                    **token.location,
+                )
             case "LPAREN":
                 expression = self._parse_expression()
                 if self._peek().kind == "RPAREN":
@@ -194,6 +266,8 @@ class Parser:
 
                 self._error(self._peek(), "expected ')' after expression")
                 return libast.Error(**self._peek().location)
+            case "CAST":
+                return self._parse_cast_expression(cast_token=token)
             case _:
                 self._error(token, f"expected expression, found {token.kind}")
                 return libast.Error(**token.location)
@@ -218,7 +292,12 @@ class Parser:
             case "RETURN":
                 self._advance()
                 statement = libast.ReturnStatement(
-                    elems=[self._parse_expression()], **first_token.location
+                    elems=(
+                        [self._parse_expression()]
+                        if self._peek().kind != "SEMI"
+                        else []
+                    ),
+                    **first_token.location,
                 )
             case "VAL" | "VAR":
                 self._advance()
@@ -228,6 +307,8 @@ class Parser:
                     self._finish_statement()
                     return libast.Error(**first_token.location)
 
+                type_ = self._parse_type()
+
                 if (_assign_statement := self._advance("ASSIGN")).kind != "ASSIGN":
                     expression = libast.Error(**_assign_statement.location)
                 else:
@@ -235,35 +316,48 @@ class Parser:
 
                 statement = libast.DeclarationStatement(
                     subtype=first_token.kind,
-                    elems=[libast.Ident(value=name.value, **name.location), expression],
+                    elems=[
+                        libast.Ident(subtype=type_, value=name.value, **name.location),
+                        expression,
+                    ],
                     **first_token.location,
                 )
 
-                if self.declared(name):
+                if type_ == "void":
+                    self._error(name, f"Trying to declare a void variable")
+
+                if expression.subtype == 'void':
+                    self._error(name, f"Trying to assign a void to variable")
+
+                if self.declared(name.value):
                     self._error(name, f"variable '{name.value}' is already declared")
                 else:
-                    self.symbols[name.value] = first_token.kind
+                    self.symbols[name.value] = statement
 
             case "IDENT" if self._peek(1).kind == "ASSIGN":
                 name = self._advance()
                 assign_token = self._advance()
 
+                expression = self._parse_expression()
                 statement = libast.AssignmentStatement(
                     elems=[
                         libast.Ident(value=name.value, **name.location),
-                        self._parse_expression(),
+                        expression,
                     ],
                     **assign_token.location,
                 )
 
-                if not self.declared(name):
+                if not self.declared(name.value):
                     self._error(
                         name, f"assignment to undeclared variable '{name.value}'"
                     )
                 elif name.value in self.top_level_symbols:
                     self._error(name, f"cannot assign to function '{name.value}'")
-                elif self.symbols[name.value] == "VAL":
+                elif self.symbols[name.value].subtype == "VAL":
                     self._error(name, f"cannot assign to val '{name.value}'")
+
+                if expression.subtype == 'void':
+                    self._error(name, f"Trying to assign a void to variable")
             case "IF" | "WHILE":
                 if_token = self._advance()
 
@@ -344,13 +438,18 @@ class Parser:
                 if name.value in self.symbols:
                     self._error(name, f"parameter '{name.value}' is already declared")
 
-                self.symbols[name.value] = (
-                    "VAL"  # NOTE: Here we explicitly disallow parameter modification
+                type_ = self._parse_type()
+
+                self.symbols[name.value] = libast.Param(
+                    subtype="VAL",
+                    value=name.value,
+                    **name.location,
+                    elems=[  # NOTE: Here we explicitly disallow parameter modification
+                        libast.Ident(subtype=type_, value=name.value, **name.location),
+                    ],
                 )
 
-                func_elems.append(
-                    libast.Ident(subtype="i64", value=name.value, **name.location)
-                )
+                func_elems.append(self.symbols[name.value])
 
                 if self._peek().kind != "COMMA":
                     break
@@ -360,12 +459,14 @@ class Parser:
         if self._advance("RPAREN").kind != "RPAREN":
             return libast.Error(**first_token.location)
 
+        type_ = self._parse_type()
+
         if first_token.kind == "EXTERN":
             if self._advance("SEMI").kind != "SEMI":
                 return libast.Error(**first_token.location)
 
             return libast.ExternDecl(
-                elems=func_elems, subtype="i64", **first_token.location
+                elems=func_elems, subtype=type_, **first_token.location
             )
 
         opening = self._peek()
@@ -378,12 +479,15 @@ class Parser:
         func_elems.append(body)
 
         exits = self._statement_exits(body)
-        if "fallthrough" in exits or "return" not in exits:
+        if type_ != "void" and ("fallthrough" in exits or "return" not in exits):
             self._error(
-                func_name, f"function '{func_name.value}' does not return on every path"
+                func_name,
+                f"non-void function '{func_name.value}' does not return on every path",
             )
 
-        return libast.FuncDecl(elems=func_elems, subtype="i64", **first_token.location)
+        return libast.FuncDecl(
+            elems=func_elems, subtype=type_, **first_token.location
+        )
 
     def parse_top_declaration(self) -> libast.ASTNode:
         first_token = self._advance()
@@ -394,21 +498,63 @@ class Parser:
         self._error(first_token, "expected a top-level function declaration")
         return libast.Error(**first_token.location)
 
-    def _collect_function_names(self) -> set[str]:
-        names = set()
-        brace_depth = 0
+    def _collect_function_meta(self) -> dict[str, FunctionMeta]:
+        tokens = self.tokens
+        functions: dict[str, FunctionMeta] = {}
 
-        for token, next_token in zip(self.tokens, self.tokens[1:]):
+        def kind_at(index: int) -> str:
+            return tokens[index].kind if index < len(tokens) else "EOF"
+
+        def value_at(index: int) -> str:
+            return tokens[index].value if index < len(tokens) else None
+
+        def count_params(index: int) -> tuple[int, int] | None:
+            count = 0
+            if kind_at(index) != "RPAREN":
+                while True:
+                    if (
+                        kind_at(index) != "IDENT"
+                        or kind_at(index + 1) != "COLON"
+                        or value_at(index + 2) not in DATA_TYPES
+                    ):
+                        return None
+
+                    count += 1
+                    index += 3
+                    if kind_at(index) != "COMMA":
+                        break
+                    index += 1
+
+            return (index, count) if kind_at(index) == "RPAREN" else None
+
+        brace_depth = 0
+        for index, token in enumerate(tokens):
             if token.kind == "LBRACE":
                 brace_depth += 1
             elif token.kind == "RBRACE":
                 brace_depth = max(0, brace_depth - 1)
-            elif (
-                brace_depth == 0 and token.kind == "DEF" and next_token.kind == "IDENT"
-            ):
-                names.add(next_token.value)
+            elif brace_depth == 0 and token.kind == "DEF":
+                if kind_at(index + 1) != "IDENT" or kind_at(index + 2) != "LPAREN":
+                    continue
 
-        return names
+                params = count_params(index + 3)
+                if params is None:
+                    continue
+
+                close, count = params
+                is_extern = index > 0 and kind_at(index - 1) == "EXTERN"
+                terminator = "SEMI" if is_extern else "LBRACE"
+
+                if (
+                    kind_at(close + 1) == "COLON"
+                    and value_at(close + 2) in DATA_TYPES
+                    and kind_at(close + 3) == terminator
+                ):
+                    name = tokens[index + 1].value
+                    return_type = DATA_TYPES[tokens[close + 2].value]
+                    functions[name] = FunctionMeta(return_type, count)
+
+        return functions
 
     def _statement_exits(self, statement: libast.ASTNode) -> set[str]:
         """
@@ -495,7 +641,7 @@ class Parser:
                 Token("EOF", line=last.line, column=last.column + len(last.value or ""))
             )
 
-        self.top_level_symbols = self._collect_function_names()
+        self.top_level_symbols = self._collect_function_meta()
         program = libast.Program(**self._peek().location)
 
         while self._peek().kind != "EOF":

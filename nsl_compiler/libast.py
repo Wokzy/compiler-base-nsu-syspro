@@ -30,6 +30,33 @@ class ASTNode:
             yield elem
 
 
+DATA_TYPES = {
+    "Int8": "i8",
+    "Int16": "i16",
+    "Int32": "i32",
+    "Int64": "i64",
+    "Bool": "i1",
+    "String": "str",
+    "Void": "void",
+}
+
+CASTABLE_DATA_TYPES = {
+    "Int8": "i8",
+    "Int16": "i16",
+    "Int32": "i32",
+    "Int64": "i64",
+    "Bool": "i1",
+}
+
+EXTENTION_ORDER = {
+    "i1": 0,
+    "i8": 1,
+    "i16": 2,
+    "i32": 3,
+    "i64": 4,
+}
+
+
 @dataclass
 class Program(ASTNode):
     kind: str = "Program"
@@ -103,7 +130,7 @@ class ReturnStatement(ASTNode):
     kind: str = "Return"
 
     def __post_init__(self):
-        assert len(self.elems) == 1
+        assert 0 <= len(self.elems) <= 1
 
 
 @dataclass
@@ -143,6 +170,15 @@ class Call(ExpressionStatement):
     def __post_init__(self):
         assert len(self.elems) >= 1  # callee, args...
         assert isinstance(self.elems[0], Ident)
+
+
+@dataclass
+class Cast(ASTNode):
+    kind: str = "Cast"
+
+    def __post_init__(self):
+        assert self.subtype in EXTENTION_ORDER  # type to cast must be like 'int'
+        assert len(self.elems) == 1  # value to cast
 
 
 @dataclass
@@ -235,7 +271,17 @@ class IntLiteral(LiteralExpr):
     subtype: str = "i64"
 
     def __post_init__(self):
+        assert self.subtype is not None
         assert isinstance(self.value, int)
+
+
+@dataclass
+class StringLiteral(LiteralExpr):
+    kind: str = "StringLiteral"
+    subtype: str = "str"
+
+    def __post_init__(self):
+        assert isinstance(self.value, str)
 
 
 @dataclass
@@ -252,6 +298,7 @@ class Ident(LiteralExpr):
     kind: str = "Ident"
 
     def __post_init__(self):
+        # assert self.subtype is not None
         assert isinstance(self.value, str)
 
 
@@ -260,6 +307,7 @@ class Param(Ident):
     kind: str = "Param"
 
     def __post_init__(self):
+        assert self.subtype is not None
         assert isinstance(self.value, str)
 
 
