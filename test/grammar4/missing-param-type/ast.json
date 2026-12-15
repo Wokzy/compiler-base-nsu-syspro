@@ -1,102 +1,121 @@
 {
+  "kind": "Program",
   "line": 1,
   "column": 1,
-  "kind": "Program",
   "elems": [
-  {
-    "line": 1,
-    "column": 1,
-    "kind": "ExternDecl",
-    "elems": [
     {
+      "kind": "ExternDecl",
       "line": 1,
-      "column": 12,
-      "kind": "Ident",
-      "elems": []
-    },
-    {
-      "line": 1,
-      "column": 16,
-      "kind": "Param",
-      "type": "Int64",
+      "column": 1,
       "elems": [
-      {
-        "line": 1,
-        "column": 16,
-        "kind": "Ident",
-        "elems": []
-      }
-      ]
-    }
-    ]
-  },
-  {
-    "line": 3,
-    "column": 1,
-    "kind": "FuncDecl",
-    "elems": [
-    {
-      "line": 3,
-      "column": 5,
-      "kind": "Ident",
-      "elems": []
-    },
-    {
-      "line": 3,
-      "column": 9,
-      "kind": "Param",
-      "type": "Int64",
-      "elems": [
-      {
-        "line": 3,
-        "column": 9,
-        "kind": "Ident",
-        "elems": []
-      }
-      ]
-    },
-    {
-      "line": 4,
-      "column": 5,
-      "kind": "Block",
-      "elems": [
-      ]
-    }
-    ]
-  },
-  {
-    "line": 7,
-    "column": 1,
-    "kind": "FuncDecl",
-    "returnType": "Int64",
-    "elems": [
-    {
-      "line": 7,
-      "column": 5,
-      "kind": "Ident",
-      "elems": []
-    },
-    {
-      "line": 7,
-      "column": 19,
-      "kind": "Block",
-      "elems": [
-      {
-        "line": 8,
-        "column": 5,
-        "kind": "Return",
-        "elems": [
         {
-          "line": 8,
+          "kind": "Ident",
+          "line": 1,
           "column": 12,
-          "kind": "IntLiteral",
-          "elems": []
+          "elems": [],
+          "value": "ext"
+        },
+        {
+          "kind": "Param",
+          "line": 1,
+          "column": 16,
+          "elems": [
+            {
+              "kind": "Ident",
+              "line": 1,
+              "column": 16,
+              "elems": [],
+              "value": "x"
+            }
+          ],
+          "value": "x"
         }
-        ]
-      }
+      ]
+    },
+    {
+      "kind": "FuncDecl",
+      "line": 3,
+      "column": 1,
+      "elems": [
+        {
+          "kind": "Ident",
+          "line": 3,
+          "column": 5,
+          "elems": [],
+          "value": "foo"
+        },
+        {
+          "kind": "Param",
+          "line": 3,
+          "column": 9,
+          "elems": [
+            {
+              "kind": "Ident",
+              "line": 3,
+              "column": 9,
+              "elems": [],
+              "value": "x"
+            }
+          ],
+          "value": "x"
+        },
+        {
+          "kind": "Block",
+          "line": 3,
+          "column": 12,
+          "elems": [
+            {
+              "kind": "Return",
+              "line": 4,
+              "column": 5,
+              "elems": [
+                {
+                  "kind": "Ident",
+                  "line": 4,
+                  "column": 12,
+                  "elems": [],
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "FuncDecl",
+      "line": 7,
+      "column": 1,
+      "elems": [
+        {
+          "kind": "Ident",
+          "line": 7,
+          "column": 5,
+          "elems": [],
+          "value": "main"
+        },
+        {
+          "kind": "Block",
+          "line": 7,
+          "column": 19,
+          "elems": [
+            {
+              "kind": "Return",
+              "line": 8,
+              "column": 5,
+              "elems": [
+                {
+                  "kind": "IntLiteral",
+                  "line": 8,
+                  "column": 12,
+                  "elems": [],
+                  "value": 0
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
-    ]
-  }
   ]
 }

@@ -1,57 +1,62 @@
 {
+  "kind": "Program",
   "line": 1,
   "column": 1,
-  "kind": "Program",
   "elems": [
-  {
-    "line": 1,
-    "column": 1,
-    "kind": "FuncDecl",
-    "returnType": "Int64",
-    "elems": [
     {
+      "kind": "FuncDecl",
       "line": 1,
-      "column": 5,
-      "kind": "Ident",
-      "elems": []
-    },
-    {
-      "line": 1,
-      "column": 19,
-      "kind": "Block",
+      "column": 1,
       "elems": [
-      {
-        "line": 2,
-        "column": 5,
-        "kind": "Declare",
-        "mut": "val",
-        "type": "Int64",
-        "elems": [
         {
-          "line": 2,
-          "column": 9,
           "kind": "Ident",
-          "elems": []
+          "line": 1,
+          "column": 5,
+          "elems": [],
+          "value": "main"
         },
         {
-          "line": 2,
-          "column": 20,
-          "kind": "Cast",
-          "type": "Int64",
+          "kind": "Block",
+          "line": 1,
+          "column": 19,
           "elems": [
-          {
-            "line": 2,
-            "column": 28,
-            "kind": "Error",
-            "elems": []
-          }
+            {
+              "kind": "Declare",
+              "line": 2,
+              "column": 5,
+              "elems": [
+                {
+                  "kind": "Ident",
+                  "line": 2,
+                  "column": 9,
+                  "elems": [],
+                  "value": "x"
+                },
+                {
+                  "kind": "Error",
+                  "line": 2,
+                  "column": 24,
+                  "elems": []
+                }
+              ]
+            },
+            {
+              "kind": "Return",
+              "line": 3,
+              "column": 5,
+              "elems": [
+                {
+                  "kind": "Ident",
+                  "line": 3,
+                  "column": 12,
+                  "elems": [],
+                  "value": "x"
+                }
+              ]
+            }
           ]
         }
-        ]
-      }
       ]
     }
-    ]
-  }
   ]
 }
