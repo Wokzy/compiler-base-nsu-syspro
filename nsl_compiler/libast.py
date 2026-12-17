@@ -36,7 +36,7 @@ DATA_TYPES = {
     "Int32": "i32",
     "Int64": "i64",
     "Bool": "i1",
-    "String": "str",
+    "String": "ptr",
     "Void": "void",
 }
 

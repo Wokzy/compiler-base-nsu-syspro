@@ -187,9 +187,14 @@ class Parser:
             callee_meta = self.top_level_symbols[fn_name]
 
             if len(elems) - 1 != callee_meta.param_count:
-                self._error(opening, f"Function {fn_name} takes {callee_meta.param_count} positional arguments, but {len(elems) - 1} were given")
+                self._error(
+                    opening,
+                    f"Function {fn_name} takes {callee_meta.param_count} positional arguments, but {len(elems) - 1} were given",
+                )
 
-            callee = libast.Call(elems=elems, subtype=callee_meta.return_type, **opening.location)
+            callee = libast.Call(
+                elems=elems, subtype=callee_meta.return_type, **opening.location
+            )
 
         return callee
 
@@ -326,7 +331,7 @@ class Parser:
                 if type_ == "void":
                     self._error(name, f"Trying to declare a void variable")
 
-                if expression.subtype == 'void':
+                if expression.subtype == "void":
                     self._error(name, f"Trying to assign a void to variable")
 
                 if self.declared(name.value):
@@ -356,7 +361,7 @@ class Parser:
                 elif self.symbols[name.value].subtype == "VAL":
                     self._error(name, f"cannot assign to val '{name.value}'")
 
-                if expression.subtype == 'void':
+                if expression.subtype == "void":
                     self._error(name, f"Trying to assign a void to variable")
             case "IF" | "WHILE":
                 if_token = self._advance()
@@ -485,9 +490,7 @@ class Parser:
                 f"non-void function '{func_name.value}' does not return on every path",
             )
 
-        return libast.FuncDecl(
-            elems=func_elems, subtype=type_, **first_token.location
-        )
+        return libast.FuncDecl(elems=func_elems, subtype=type_, **first_token.location)
 
     def parse_top_declaration(self) -> libast.ASTNode:
         first_token = self._advance()
