@@ -1,16 +1,8 @@
 from nsl_compiler import libast
+from nsl_compiler.libast import EXTENTION_ORDER
 from dataclasses import dataclass, field
 
 # from queue import LifoQueue
-
-
-EXTENTION_ORDER = {
-    "i1": 0,
-    "i8": 1,
-    "i16": 2,
-    "i32": 3,
-    "i64": 4,
-}
 
 
 @dataclass(frozen=True)
@@ -39,16 +31,20 @@ class VisitorState:
     store_counter: int = 0
     label_counter: int = 0
     symbols: dict[str, SymbolMeta] = field(default_factory=dict)
+    global_const_ptrs: list[str] = field(default_factory=list)
 
     labels: set[str] = field(default_factory=set)
 
     function: str = None
+    function_return_type: str = None
     label: str = None
-    output: str = ""
+    output: str = """
+declare i32 @strcmp(ptr, ptr)
+"""  # init header
 
     branching_nest_queue: list = field(default_factory=list)
     # LLVM IR behaves stange when 2 br instructions go next to each other in the same label
-    # so we track "label clourure"
+    # so we track "label clousure"
     # Also, there is no fall-through between labels, so we use this flag to explicitly branch into another label
     label_terminated: bool = False
 
@@ -98,6 +94,20 @@ class VisitorState:
 
         return label
 
+    def add_string_literal(self, value: str) -> str:
+        data = value.encode("utf-8") + b"\x00"
+        name = f"@.str.{len(self.global_const_ptrs)}"
+
+        encoded = "".join(
+            chr(byte) if 32 <= byte <= 126 and byte not in (34, 92) else f"\\{byte:02x}"
+            for byte in data
+        )
+
+        self.global_const_ptrs.append(
+            f'{name} = private constant [{len(data)} x i8] c"{encoded}"'
+        )
+        return name
+
     def switch_function(
         self,
         name: str,
@@ -114,6 +124,8 @@ class VisitorState:
             if symbol.type_ == "function"
         }
         assert name not in functions
+
+        self.function_return_type = ret_type
 
         if self.function is not None:
             assert self.label_terminated
@@ -140,8 +152,9 @@ class VisitorState:
 
         func_params = []
         if params is not None:
-            for node in params:
-                assert isinstance(node, libast.Ident)
+            for param_node in params:
+                assert isinstance(param_node, libast.Param)
+                node = param_node.elems[0]
 
                 type_ = node.subtype
 
@@ -176,8 +189,6 @@ class Visitor:
             )
 
     def _allocate(self, type_: str = "i64", *, node: libast.ASTNode) -> str:
-        self._assert(type_ == "i64", node, "types not equal to int64 are not supported")
-
         ident = self.state.reserve_id()
         self.state.post_instruction(f"{ident} = alloca {type_}, align 8")
         return ident
@@ -185,8 +196,6 @@ class Visitor:
     def _store(
         self, dst_id: str, src_id: str, type_: str = "i64", *, node: libast.ASTNode
     ) -> None:
-        self._assert(type_ == "i64", node, "types not equal to int64 are not supported")
-
         self.state.post_instruction(f"store {type_} {src_id}, ptr {dst_id}, align 8")
 
     def _cast_integer(
@@ -210,9 +219,11 @@ class Visitor:
         if dst_type == "i1" and not bool_with_truncate:
             return self._int_to_bool(src_expr=src_expr, dst_id=dst_id)
 
-        way = "zext"  # NOTE: better to support `sext` here
+        way = "sext"
         if EXTENTION_ORDER[src_expr.type_] > EXTENTION_ORDER[dst_type]:
             way = "trunc"
+        elif src_expr.type_ == "i1":
+            way = "zext"
 
         if dst_id is None:
             dst_id = self.state.reserve_id()
@@ -316,17 +327,60 @@ class Visitor:
 
         store_id = self.state.reserve_id()
         return_type = None
+
+        if lhs.type_ == "ptr":
+            self._assert(
+                isinstance(node, libast.EqExpr),
+                node,
+                "Pointers (e.g strings) must participate only in equality expression (`==`)",
+            )
+
+            rhs = self._eval_expression(node.elems[1])
+
+            self._assert(
+                lhs.type_ == rhs.type_,
+                node,
+                f"value of different type {rhs.type_} cannot be compared to pointer (e.g. string)",
+            )
+
+            store_id_strcmp = self.state.reserve_id()
+            self.state.post_instruction(
+                f"{store_id_strcmp} = call i32 @strcmp(ptr {lhs.id_}, ptr {rhs.id_})"
+            )
+
+            self.state.post_instruction(
+                f"{store_id} = icmp {node.subtype} i32 {store_id_strcmp}, 0"
+            )
+
+            return EvalExprResult(
+                store_id,
+                type_="i1",
+            )
+
         match node:
             case libast.BinaryArithmeticExpr():
                 rhs = self._eval_expression(node.elems[1])
-                lhs, rhs = self._mutual_cast(lhs_expr=lhs, rhs_expr=rhs)
+                # lhs, rhs = self._mutual_cast(lhs_expr=lhs, rhs_expr=rhs) # NOTE: NOT ALLOWED
+
+                self._assert(
+                    lhs.type_ == rhs.type_,
+                    node,
+                    "values of different types cannot be mixed in expressions. Use cast<Type>(expr) to explicitly convert between types.",
+                )
+
                 self.state.post_instruction(
                     f"{store_id} = {node.subtype} {lhs.type_} {lhs.id_}, {rhs.id_}"
                 )
                 return_type = lhs.type_
             case libast.EqExpr() | libast.RelExpr():
                 rhs = self._eval_expression(node.elems[1])
-                lhs, rhs = self._mutual_cast(lhs_expr=lhs, rhs_expr=rhs)
+                # lhs, rhs = self._mutual_cast(lhs_expr=lhs, rhs_expr=rhs)
+                self._assert(
+                    lhs.type_ == rhs.type_,
+                    node,
+                    "values of different types cannot be mixed in expressions. Use cast<Type>(expr) to explicitly convert between types.",
+                )
+
                 self.state.post_instruction(
                     f"{store_id} = icmp {node.subtype} {lhs.type_} {lhs.id_}, {rhs.id_}"
                 )
@@ -368,17 +422,31 @@ class Visitor:
             type_=return_type,
         )
 
-    def _eval_expression(self, node: libast.ExpressionStatement) -> EvalExprResult:
+    def _eval_expression(
+        self, node: libast.ExpressionStatement, auto_literal_type: str = None
+    ) -> EvalExprResult:
         match node:
             case libast.BinaryOperationExpr():
                 return self._eval_binary_expression(node)
             case libast.IntLiteral():
                 return EvalExprResult(
                     id_=str(node.value),
-                    type_=node.subtype,
+                    type_=(
+                        node.subtype if auto_literal_type is None else auto_literal_type
+                    ),
                 )
             case libast.BoolLiteral():
-                return EvalExprResult(id_=str(int(node.value)), type_=node.subtype)
+                return EvalExprResult(
+                    id_=str(int(node.value)),
+                    type_=(
+                        node.subtype if auto_literal_type is None else auto_literal_type
+                    ),
+                )
+            case libast.StringLiteral():
+                return EvalExprResult(
+                    id_=self.state.add_string_literal(node.value),
+                    type_="ptr",
+                )
             case libast.Ident():
                 symbol = self.state.symbols[node.value]
                 if symbol.subtype == "VAR":
@@ -408,37 +476,54 @@ class Visitor:
                     f"{store_id} = icmp eq {expr.type_} {expr.id_}, 0"
                 )
 
-                # NOTE: We explicitly convert logical outputs to i64 for grammar 2
-                return self._cast_integer(
-                    src_expr=EvalExprResult(id_=store_id, type_="i1"), dst_type="i64"
-                )
+                return EvalExprResult(id_=store_id, type_="i1")
             case libast.Call():
                 args = [self._eval_expression(expr) for expr in node.elems[1:]]
-                store_id = self.state.reserve_id()
 
                 parsed_args = ", ".join(f"{arg.type_} {arg.id_}" for arg in args)
 
-                self.state.post_instruction(
-                    f"{store_id} = call {node.subtype} @{node.elems[0].value}({parsed_args})"
-                )
+                if node.subtype != "void":
+                    store_id = self.state.reserve_id()
+                    self.state.post_instruction(
+                        f"{store_id} = call {node.subtype} @{node.elems[0].value}({parsed_args})"
+                    )
+                else:
+                    store_id = None
+                    self.state.post_instruction(
+                        f"call {node.subtype} @{node.elems[0].value}({parsed_args})"
+                    )
 
                 return EvalExprResult(
                     id_=store_id,
                     type_=node.subtype,
                 )
+            case libast.Cast():
+                expr = self._eval_expression(node.elems[0])
+
+                self._assert(
+                    node.subtype in EXTENTION_ORDER and expr.type_ in EXTENTION_ORDER,
+                    node,
+                    f"Trying to cast {expr.type_} to {node.subtype}, which is not possible",
+                )
+
+                return self._cast_integer(src_expr=expr, dst_type=node.subtype)
 
         self._assert(False, node, f"Failed to eval expression {node}")
 
     def _declare(self, node: libast.DeclarationStatement) -> None:
 
         name = node.elems[0].value
-        expr = self._eval_expression(node.elems[1])
+        target_type = node.elems[0].subtype
+
+        expr = self._eval_expression(node.elems[1], auto_literal_type=target_type)
+
+        self._assert(
+            expr.type_ == target_type,
+            node,
+            f"Type mismatch ({expr.type_} != {target_type})",
+        )
 
         if node.subtype == "VAR":
-            if expr.type_ != "i64":
-                expr.id_ = self._cast_integer(src_expr=expr, dst_type="i64").id_
-                expr.type_ = "i64"
-
             alloc_id = self._allocate(expr.type_, node=node)
             self._store(alloc_id, expr.id_, expr.type_, node=node)
 
@@ -527,13 +612,22 @@ class Visitor:
             case libast.ExpressionStatement():
                 self._eval_expression(node)
             case libast.ReturnStatement():
-                expr = self._eval_expression(node.elems[0])
-                self._assert(
-                    expr.type_ in ["i32", "i64"],
-                    node,
-                    f"Unsupported return type {expr.type_}",
-                )
-                self.state.post_instruction(f"ret {expr.type_} {expr.id_}")
+                if len(node.elems) == 0:
+                    self._assert(
+                        self.state.function_return_type == "void",
+                        node,
+                        "non-void function does not return anything",
+                    )
+                    self.state.post_instruction(f"ret void")
+                else:
+                    expr = self._eval_expression(node.elems[0])
+                    self._assert(
+                        expr.type_
+                        == self.state.function_return_type,  # ["i32", "i64"],
+                        node,
+                        f"return type {expr.type_} != function type {self.state.function_return_type}",
+                    )
+                    self.state.post_instruction(f"ret {expr.type_} {expr.id_}")
             case libast.AssignmentStatement():
                 expr = self._eval_expression(node.elems[1])
                 symbol = self.state.symbols[node.elems[0].value]
@@ -581,6 +675,9 @@ class Visitor:
 
         self.generate(function.elems[-1])
 
+        if function.subtype == "void" and not self.state.label_terminated:
+            self.state.post_instruction("ret void")
+
     def generate_function(self, function: libast.ExternDecl | libast.FuncDecl):
 
         match function:
@@ -608,7 +705,7 @@ class Visitor:
         else:
             self.state = state
 
-        for function in program:  # NOTE: grammar-3 Programm contains only functions
+        for function in program:  # NOTE: grammar-4 Programm contains only functions
             self.generate_function(function)
 
         if self.state.function is not None:
@@ -624,4 +721,9 @@ class Visitor:
                 self.state.function = None
                 self.state.label = None
 
-        return self.state.output
+        return "\n".join(
+            [
+                *self.state.global_const_ptrs,
+                self.state.output,
+            ]
+        )

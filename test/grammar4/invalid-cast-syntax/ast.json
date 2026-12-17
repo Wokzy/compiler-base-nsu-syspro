@@ -33,20 +33,26 @@
           "kind": "Ident",
           "elems": []
         },
-        {
-          "line": 2,
-          "column": 20,
-          "kind": "Cast",
-          "type": "Int64",
-          "elems": [
-          {
+         {
             "line": 2,
-            "column": 28,
+            "column": 24,
             "kind": "Error",
             "elems": []
           }
-          ]
-        }
+        ]
+      },
+      {
+        "kind": "Return",
+        "line": 3,
+        "column": 5,
+        "elems": [
+          {
+            "kind": "Ident",
+            "line": 3,
+            "column": 12,
+            "elems": [],
+            "value": "x"
+          }
         ]
       }
       ]
