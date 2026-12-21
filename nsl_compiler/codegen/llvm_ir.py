@@ -432,14 +432,14 @@ class Visitor:
                 return EvalExprResult(
                     id_=str(node.value),
                     type_=(
-                        node.subtype if auto_literal_type is None else auto_literal_type
+                        node.subtype if auto_literal_type not in EXTENTION_ORDER else auto_literal_type
                     ),
                 )
             case libast.BoolLiteral():
                 return EvalExprResult(
                     id_=str(int(node.value)),
                     type_=(
-                        node.subtype if auto_literal_type is None else auto_literal_type
+                        node.subtype if auto_literal_type not in EXTENTION_ORDER else auto_literal_type
                     ),
                 )
             case libast.StringLiteral():
@@ -520,7 +520,7 @@ class Visitor:
         self._assert(
             expr.type_ == target_type,
             node,
-            f"Type mismatch ({expr.type_} != {target_type})",
+            f"Type mismatch ({target_type} != {expr.type_})",
         )
 
         if node.subtype == "VAR":
@@ -620,7 +620,7 @@ class Visitor:
                     )
                     self.state.post_instruction(f"ret void")
                 else:
-                    expr = self._eval_expression(node.elems[0])
+                    expr = self._eval_expression(node.elems[0], auto_literal_type=self.state.function_return_type)
                     self._assert(
                         expr.type_
                         == self.state.function_return_type,  # ["i32", "i64"],
@@ -629,13 +629,13 @@ class Visitor:
                     )
                     self.state.post_instruction(f"ret {expr.type_} {expr.id_}")
             case libast.AssignmentStatement():
-                expr = self._eval_expression(node.elems[1])
                 symbol = self.state.symbols[node.elems[0].value]
+                expr = self._eval_expression(node.elems[1], auto_literal_type=symbol.type_)
 
                 self._assert(
                     expr.type_ == symbol.type_,
                     node,
-                    f"Type mismatch ({expr.type_} != {symbol.type_})",
+                    f"Type mismatch ({symbol.type_} != {expr.type_})",
                 )
                 self._assert(symbol.assinable, node, "Cannot assign to val")
 
