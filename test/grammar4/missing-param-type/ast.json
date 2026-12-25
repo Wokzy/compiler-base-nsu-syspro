@@ -56,11 +56,25 @@
       ]
     },
     {
-      "line": 4,
-      "column": 5,
+      "line": 3,
+      "column": 12,
       "kind": "Block",
       "elems": [
-      ]
+            {
+              "kind": "Return",
+              "line": 4,
+              "column": 5,
+              "elems": [
+                {
+                  "kind": "Ident",
+                  "line": 4,
+                  "column": 12,
+                  "elems": [],
+                  "value": "x"
+                }
+              ]
+            }
+          ]
     }
     ]
   },

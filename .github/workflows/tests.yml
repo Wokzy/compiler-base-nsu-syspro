@@ -25,20 +25,20 @@ jobs:
       - name: Install compiler dependencies
         run: python3 -m pip install -r requirements.txt
 
-      - name: Run grammar 3 lexer tests
-        run: python3 test/run_tests.py --stage lexer --grammar 3 --test grammar3/ -v --keep all
+      - name: Run grammar 4 lexer tests
+        run: python3 test/run_tests.py --stage lexer --grammar 4 --test grammar4/ -v --keep all
 
-      - name: Run grammar 3 parser tests
-        run: python3 test/run_tests.py --stage parser --grammar 3 --test grammar3/ -v --keep all
+      - name: Run grammar 4 parser tests
+        run: python3 test/run_tests.py --stage parser --grammar 4 --test grammar4/ -v --keep all
 
-      - name: Run grammar 3 llvm tests
-        run: python3 test/run_tests.py --stage llvm --grammar 3 --test grammar3/ -v --keep all
+      - name: Run grammar 4 llvm tests
+        run: python3 test/run_tests.py --stage llvm --grammar 4 --test grammar4/ -v --keep all
 
-      - name: Run grammar 3 compiler tests
-        run: python3 test/run_tests.py --stage compiler --grammar 3 --test grammar3/ -v --keep all
+      - name: Run grammar 4 compiler tests
+        run: python3 test/run_tests.py --stage compiler --grammar 4 --test grammar4/ -v --keep all
 
-      - name: Run grammar 3 run tests
-        run: python3 test/run_tests.py --stage run --grammar 3 --test grammar3/ -v --keep all
+      - name: Run grammar 4 run tests
+        run: python3 test/run_tests.py --stage run --grammar 4 --test grammar4/ -v --keep all
 
       - name: Upload lexer test output
         if: always()
